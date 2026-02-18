@@ -124,9 +124,18 @@ export default function DailyPlanner({
     onDateChange(newDate);
   };
 
-  // Group tasks by period
+  // Group tasks by period and sort by start time
   const getTasksByPeriod = (periodName: string) => {
-    return tasks.filter((task) => task.period === periodName);
+    return tasks
+      .filter((task) => task.period === periodName)
+      .sort((a, b) => {
+        // Sort by start time (timeFrom)
+        const timeA = a.timeFrom.split(":").map(Number);
+        const timeB = b.timeFrom.split(":").map(Number);
+        const minutesA = timeA[0] * 60 + timeA[1];
+        const minutesB = timeB[0] * 60 + timeB[1];
+        return minutesA - minutesB;
+      });
   };
 
   // Color mapping for each period

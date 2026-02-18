@@ -45,8 +45,17 @@ export default function TaskModal({
       const response = await fetch(`/api/tasks?date=${dateStr}`);
       const data = await response.json();
       if (data.tasks && data.tasks.length > 0) {
+        // Sort tasks by start time
+        const sortedTasks = data.tasks.sort((a: ITask, b: ITask) => {
+          const timeA = a.timeFrom.split(":").map(Number);
+          const timeB = b.timeFrom.split(":").map(Number);
+          const minutesA = timeA[0] * 60 + timeA[1];
+          const minutesB = timeB[0] * 60 + timeB[1];
+          return minutesA - minutesB;
+        });
+
         setTaskInputs(
-          data.tasks.map((t: ITask) => ({
+          sortedTasks.map((t: ITask) => ({
             timeFrom: t.timeFrom,
             timeTo: t.timeTo,
             task: t.task,
@@ -161,6 +170,14 @@ export default function TaskModal({
               onChange={handleDateChange}
               className="w-full px-4 py-3 border-2 border-indigo-200 rounded-lg focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none transition-all text-lg text-gray-800"
             />
+          </div>
+
+          {/* Info Note */}
+          <div className="bg-blue-50 border-l-4 border-blue-500 p-3 rounded-r-lg">
+            <p className="text-sm text-blue-800">
+              💡 You can create multiple tasks with overlapping times. Tasks
+              will be displayed in their time periods sorted by start time.
+            </p>
           </div>
 
           {/* Add Task Button */}
