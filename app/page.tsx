@@ -13,18 +13,24 @@ export default function Home() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [currentDate, setCurrentDate] = useState(getBangladeshTime());
   const [modalDate, setModalDate] = useState(getBangladeshTime());
+  const [editingTask, setEditingTask] = useState<ITask | null>(null);
 
   const handleDateSelect = (date: Date) => {
     setCurrentDate(date);
   };
 
   const handleTasksUpdate = () => {
-    // Trigger reload of tasks in DailyPlanner by changing the date
-    // This will cause the useEffect to re-fetch tasks
-    setCurrentDate(new Date(currentDate));
+    // Force reload by setting to a new date object
+    // This ensures the DailyPlanner's useEffect detects the change
+    const newDate = new Date(currentDate.getTime());
+    setCurrentDate(newDate);
+    console.log("🔄 Triggering task reload for:", newDate);
   };
 
   const handleEditTask = (task: ITask, date: Date) => {
+    console.log("✏️ Editing task:", task);
+    // Set the task being edited
+    setEditingTask(task);
     // Set the modal date to the task's date
     setModalDate(date);
     // Open the modal
@@ -32,6 +38,8 @@ export default function Home() {
   };
 
   const handleCreateClick = () => {
+    // Clear any editing task
+    setEditingTask(null);
     // Set modal date to current date
     setModalDate(currentDate);
     // Open the modal
@@ -52,9 +60,13 @@ export default function Home() {
       />
       <TaskModal
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => {
+          setIsModalOpen(false);
+          setEditingTask(null);
+        }}
         initialDate={modalDate}
         onTasksUpdate={handleTasksUpdate}
+        editTask={editingTask}
       />
       <main className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 max-w-[1400px]">
         <DailyPlanner

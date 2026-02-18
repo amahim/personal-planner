@@ -34,20 +34,23 @@ export default function DailyPlanner({
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [taskToDelete, setTaskToDelete] = useState<ITask | null>(null);
 
-  // Fetch tasks whenever currentDate changes
-  useEffect(() => {
-    loadTasks();
-  }, [currentDate]);
-
   const loadTasks = async () => {
     setLoading(true);
     try {
       const dateStr = formatDateForInput(currentDate);
+      console.log("📅 DailyPlanner loading tasks for:", dateStr);
       const response = await fetch(`/api/tasks?date=${dateStr}`);
       const data = await response.json();
       if (data.tasks) {
+        console.log(
+          "✅ DailyPlanner loaded",
+          data.tasks.length,
+          "tasks:",
+          data.tasks,
+        );
         setTasks(data.tasks);
       } else {
+        console.log("ℹ️ No tasks found for this date");
         setTasks([]);
       }
     } catch (error) {
@@ -57,6 +60,12 @@ export default function DailyPlanner({
       setLoading(false);
     }
   };
+
+  // Fetch tasks whenever currentDate changes
+  useEffect(() => {
+    loadTasks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentDate]);
 
   const toggleTaskStatus = async (task: ITask) => {
     const newStatus = task.status === "Complete" ? "NotDone" : "Complete";

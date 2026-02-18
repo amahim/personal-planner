@@ -58,12 +58,22 @@ export async function GET(request: NextRequest) {
     const date = new Date(dateStr);
     date.setUTCHours(0, 0, 0, 0);
 
+    console.log(
+      "🔍 Fetching tasks for date:",
+      dateStr,
+      "(UTC:",
+      date.toISOString(),
+      ")",
+    );
+
     const dailyRoutine = await DailyRoutine.findOne({ date });
 
     if (!dailyRoutine) {
+      console.log("ℹ️ No daily routine found for this date");
       return NextResponse.json({ tasks: [] }, { status: 200 });
     }
 
+    console.log("✅ Found", dailyRoutine.tasks.length, "tasks for this date");
     return NextResponse.json({ tasks: dailyRoutine.tasks }, { status: 200 });
   } catch (error) {
     console.error("Error fetching tasks:", error);
@@ -100,11 +110,20 @@ export async function POST(request: NextRequest) {
       status: task.status || "NotDone",
     }));
 
+    console.log(
+      `📝 Saving ${tasksWithPeriod.length} tasks for date ${dateStr}:`,
+      tasksWithPeriod,
+    );
+
     // Use findOneAndUpdate with upsert to create or update
     const dailyRoutine = await DailyRoutine.findOneAndUpdate(
       { date },
       { date, tasks: tasksWithPeriod },
       { new: true, upsert: true },
+    );
+
+    console.log(
+      `✅ Saved successfully. Total tasks in DB: ${dailyRoutine.tasks.length}`,
     );
 
     return NextResponse.json(

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Plus, Trash2, Edit2, Save } from "lucide-react";
+import { X, Plus, Trash2, Save } from "lucide-react";
 import { ITask } from "@/models/Task";
 import { formatDateForInput } from "@/lib/timeUtils";
 
@@ -10,6 +10,7 @@ interface TaskModalProps {
   onClose: () => void;
   initialDate: Date;
   onTasksUpdate: () => void;
+  editTask?: ITask | null;
 }
 
 interface TaskInput {
@@ -25,64 +26,86 @@ export default function TaskModal({
   onClose,
   initialDate,
   onTasksUpdate,
+  editTask,
 }: TaskModalProps) {
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [taskInputs, setTaskInputs] = useState<TaskInput[]>([]);
   const [loading, setLoading] = useState(false);
+  const [existingTasks, setExistingTasks] = useState<ITask[]>([]);
 
   useEffect(() => {
     if (isOpen) {
+      console.log("🔓 Modal opened for date:", initialDate);
       // Format date as YYYY-MM-DD in Bangladesh timezone
       const dateStr = formatDateForInput(initialDate);
       setSelectedDate(dateStr);
-      // Load existing tasks for the date
-      loadTasks(dateStr);
-    }
-  }, [isOpen, initialDate]);
+      // Load existing tasks in background (not into form)
+      loadExistingTasks(dateStr);
 
-  const loadTasks = async (dateStr: string) => {
+      // If editing a task, load it into the form
+      if (editTask) {
+        console.log("✏️ Loading task for editing:", editTask);
+        setTaskInputs([
+          {
+            timeFrom: editTask.timeFrom,
+            timeTo: editTask.timeTo,
+            task: editTask.task,
+            status: editTask.status,
+            _id: editTask._id,
+          },
+        ]);
+      } else {
+        // Start with one blank task form
+        setTaskInputs([
+          { timeFrom: "", timeTo: "", task: "", status: "NotDone" },
+        ]);
+      }
+    } else {
+      // Clear form when modal closes
+      console.log("🔒 Modal closed, clearing form");
+      setTaskInputs([]);
+      setExistingTasks([]);
+    }
+  }, [isOpen, initialDate, editTask]);
+
+  const loadExistingTasks = async (dateStr: string) => {
     try {
+      console.log("📥 Loading existing tasks in background for date:", dateStr);
       const response = await fetch(`/api/tasks?date=${dateStr}`);
       const data = await response.json();
       if (data.tasks && data.tasks.length > 0) {
-        // Sort tasks by start time
-        const sortedTasks = data.tasks.sort((a: ITask, b: ITask) => {
-          const timeA = a.timeFrom.split(":").map(Number);
-          const timeB = b.timeFrom.split(":").map(Number);
-          const minutesA = timeA[0] * 60 + timeA[1];
-          const minutesB = timeB[0] * 60 + timeB[1];
-          return minutesA - minutesB;
-        });
-
-        setTaskInputs(
-          sortedTasks.map((t: ITask) => ({
-            timeFrom: t.timeFrom,
-            timeTo: t.timeTo,
-            task: t.task,
-            status: t.status,
-            _id: t._id,
-          })),
+        setExistingTasks(data.tasks);
+        console.log(
+          "✅ Found",
+          data.tasks.length,
+          "existing tasks (hidden from form)",
         );
       } else {
-        setTaskInputs([]);
+        setExistingTasks([]);
+        console.log("ℹ️ No existing tasks for this date");
       }
     } catch (error) {
-      console.error("Error loading tasks:", error);
-      setTaskInputs([]);
+      console.error("Error loading existing tasks:", error);
+      setExistingTasks([]);
     }
   };
 
   const handleDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newDate = e.target.value;
     setSelectedDate(newDate);
-    loadTasks(newDate);
+    loadExistingTasks(newDate);
+    // Reset form to one blank task
+    setTaskInputs([{ timeFrom: "", timeTo: "", task: "", status: "NotDone" }]);
   };
 
   const addTaskInput = () => {
-    setTaskInputs([
+    console.log("➕ Adding new task input. Current tasks:", taskInputs.length);
+    const newTaskInputs: TaskInput[] = [
       ...taskInputs,
       { timeFrom: "", timeTo: "", task: "", status: "NotDone" },
-    ]);
+    ];
+    console.log("📋 After adding, total tasks:", newTaskInputs.length);
+    setTaskInputs(newTaskInputs);
   };
 
   const removeTaskInput = (index: number) => {
@@ -100,7 +123,10 @@ export default function TaskModal({
   };
 
   const handleSave = async () => {
-    // Validate inputs
+    console.log("💭 handleSave called. Total taskInputs:", taskInputs.length);
+    console.log("📝 All taskInputs before validation:", taskInputs);
+
+    // Validate task inputs
     const validTasks = taskInputs.filter(
       (t) => t.timeFrom && t.timeTo && t.task.trim(),
     );
@@ -110,6 +136,36 @@ export default function TaskModal({
       return;
     }
 
+    let allTasks;
+
+    if (editTask) {
+      // Editing mode: Replace the edited task in the existing tasks array
+      console.log("✏️ Updating existing task with ID:", editTask._id);
+      const updatedTask = validTasks[0]; // We only edit one task at a time
+      allTasks = existingTasks.map((t) =>
+        t._id === editTask._id ? { ...updatedTask, _id: editTask._id } : t,
+      );
+      console.log("💾 Saving updated task. Total tasks:", allTasks.length);
+    } else {
+      // Create mode: Merge existing tasks with new tasks (remove _id from new tasks)
+      const newTasksWithoutId = validTasks.map((task) => {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { _id, ...taskWithoutId } = task;
+        return taskWithoutId;
+      });
+      allTasks = [...existingTasks, ...newTasksWithoutId];
+      console.log(
+        "💾 Saving",
+        validTasks.length,
+        "new tasks +",
+        existingTasks.length,
+        "existing tasks =",
+        allTasks.length,
+        "total",
+      );
+    }
+
+    console.log("📤 Request body:", { date: selectedDate, tasks: allTasks });
     setLoading(true);
     try {
       const response = await fetch("/api/tasks", {
@@ -119,16 +175,18 @@ export default function TaskModal({
         },
         body: JSON.stringify({
           date: selectedDate,
-          tasks: validTasks,
+          tasks: allTasks,
         }),
       });
 
       if (response.ok) {
+        const result = await response.json();
+        console.log("✅ Tasks saved successfully:", result.tasks);
         onTasksUpdate();
         onClose();
-        setTaskInputs([]);
       } else {
         const error = await response.json();
+        console.error("❌ Save failed:", error);
         alert(`Error: ${error.error || "Failed to save tasks"}`);
       }
     } catch (error) {
@@ -147,7 +205,7 @@ export default function TaskModal({
         {/* Header */}
         <div className="bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 p-4 sm:p-6 flex items-center justify-between">
           <h2 className="text-xl sm:text-2xl font-bold text-white">
-            Manage Tasks
+            {editTask ? "✏️ Edit Task" : "Manage Tasks"}
           </h2>
           <button
             onClick={onClose}
@@ -172,27 +230,21 @@ export default function TaskModal({
             />
           </div>
 
-          {/* Info Note */}
-          <div className="bg-blue-50 border-l-4 border-blue-500 p-3 rounded-r-lg">
-            <p className="text-sm text-blue-800">
-              💡 You can create multiple tasks with overlapping times. Tasks
-              will be displayed in their time periods sorted by start time.
-            </p>
-          </div>
-
-          {/* Add Task Button */}
-          <button
-            onClick={addTaskInput}
-            className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-green-400 to-emerald-500 text-white rounded-lg hover:from-green-500 hover:to-emerald-600 transition-all shadow-md font-semibold"
-          >
-            <Plus className="w-5 h-5" />
-            Add Task
-          </button>
+          {/* Add Task Button - Only show when creating new tasks */}
+          {!editTask && (
+            <button
+              onClick={addTaskInput}
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-green-400 to-emerald-500 text-white rounded-lg hover:from-green-500 hover:to-emerald-600 transition-all shadow-md font-semibold"
+            >
+              <Plus className="w-5 h-5" />
+              Add Task
+            </button>
+          )}
 
           {/* Task Inputs */}
           {taskInputs.length === 0 ? (
             <div className="text-center py-8 text-gray-400">
-              <p>No tasks yet. Click "Add Task" to create one.</p>
+              <p>No tasks yet. Click &quot;Add Task&quot; to create one.</p>
             </div>
           ) : (
             <div className="space-y-4">
@@ -201,6 +253,12 @@ export default function TaskModal({
                   key={index}
                   className="bg-gray-50 p-4 rounded-lg border-2 border-gray-200 space-y-3"
                 >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-bold text-gray-500">
+                      Task #{index + 1}
+                    </span>
+                  </div>
+
                   {/* Time Inputs */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -268,14 +326,16 @@ export default function TaskModal({
                     </select>
                   </div>
 
-                  {/* Remove Button */}
-                  <button
-                    onClick={() => removeTaskInput(index)}
-                    className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors text-sm font-semibold"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    Remove Task
-                  </button>
+                  {/* Remove Button - Only show when creating multiple tasks */}
+                  {!editTask && taskInputs.length > 1 && (
+                    <button
+                      onClick={() => removeTaskInput(index)}
+                      className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors text-sm font-semibold"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      Remove Task
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
@@ -298,12 +358,12 @@ export default function TaskModal({
             {loading ? (
               <>
                 <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                Saving...
+                {editTask ? "Updating..." : "Saving..."}
               </>
             ) : (
               <>
                 <Save className="w-5 h-5" />
-                Save All Tasks
+                {editTask ? "Update Task" : "Save All Tasks"}
               </>
             )}
           </button>
