@@ -10,6 +10,12 @@ export interface TimePeriod {
 
 export const TIME_PERIODS: TimePeriod[] = [
   {
+    name: "Midnight",
+    startTime: "00:00",
+    endTime: "05:59",
+    timeRange: "12 am - 5:59 am",
+  },
+  {
     name: "Morning",
     startTime: "06:00",
     endTime: "11:59",
@@ -38,12 +44,6 @@ export const TIME_PERIODS: TimePeriod[] = [
     startTime: "19:00",
     endTime: "23:59",
     timeRange: "7 pm - 11:59 pm",
-  },
-  {
-    name: "Midnight",
-    startTime: "00:00",
-    endTime: "05:59",
-    timeRange: "12 am - 5:59 am",
   },
 ];
 
